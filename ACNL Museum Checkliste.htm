@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ACNL Museum Checkliste</title>
+<style>
+  :root{
+    --bg:#eef7ee; --card:#fff; --accent:#4a8f4a; --accent-dark:#356b35;
+    --text:#2b2b2b; --muted:#777; --border:#dbe8db; --done:#d7f0d2;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Segoe UI',Verdana,Arial,sans-serif;
+    background:linear-gradient(#cfe8cf,#eef7ee 200px);
+    color:var(--text); padding-bottom:60px;
+  }
+  header{
+    background:var(--accent); color:white; padding:18px 16px 14px;
+    text-align:center; box-shadow:0 2px 6px rgba(0,0,0,.15);
+    position:sticky; top:0; z-index:10;
+  }
+  header h1{margin:0 0 4px; font-size:1.4em;}
+  header p{margin:0; font-size:.85em; opacity:.9;}
+
+  .controls{
+    max-width:900px; margin:14px auto 0; padding:0 12px;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .search-row{display:flex; gap:8px;}
+  #search{
+    flex:1; padding:10px 12px; border-radius:8px; border:1px solid var(--border);
+    font-size:1em;
+  }
+  .tabs{
+    display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:6px;
+  }
+  .tab{
+    padding:8px 14px; border-radius:20px; border:1px solid var(--accent);
+    background:white; color:var(--accent-dark); cursor:pointer; font-size:.9em;
+    font-weight:600; user-select:none;
+  }
+  .tab.active{background:var(--accent); color:white;}
+  .filters{
+    display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:4px;
+  }
+  .filters select, .filters button{
+    padding:7px 10px; border-radius:8px; border:1px solid var(--border);
+    font-size:.85em; background:white;
+  }
+  .filters button{cursor:pointer; background:#f3f3f3;}
+  .filters button.active{background:var(--accent); color:white; border-color:var(--accent);}
+
+  .stats{
+    text-align:center; margin:10px auto; font-size:.9em; color:var(--muted);
+  }
+
+  .grid{
+    max-width:900px; margin:10px auto; padding:0 12px;
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+    gap:10px;
+  }
+  .item{
+    background:var(--card); border:1px solid var(--border); border-radius:10px;
+    padding:10px 12px; display:flex; gap:10px; align-items:flex-start;
+    cursor:pointer; transition:background .15s;
+  }
+  .item.done{background:var(--done); border-color:#a9d6a0;}
+  .item input[type=checkbox]{
+    width:22px; height:22px; margin-top:2px; accent-color:var(--accent); cursor:pointer;
+    flex-shrink:0;
+  }
+  .item .info{flex:1; min-width:0;}
+  .item .name{font-weight:700; font-size:1.02em;}
+  .item .name.done-text{text-decoration:line-through; color:#5c8a5c;}
+  .item .meta{font-size:.78em; color:var(--muted); margin-top:2px; line-height:1.4;}
+  .item .price{font-size:.78em; color:#c79100; font-weight:600;}
+  .cat-badge{
+    display:inline-block; font-size:.65em; padding:1px 7px; border-radius:10px;
+    margin-bottom:3px; font-weight:700; letter-spacing:.02em;
+  }
+  .cat-fisch{background:#cfe3fb; color:#1d5fa8;}
+  .cat-kaefer{background:#fbe8c0; color:#9a6500;}
+  .cat-meer{background:#cdf0e8; color:#0d7a63;}
+  .cat-fossil{background:#e6dccf; color:#7a5a30;}
+
+  .empty{text-align:center; color:var(--muted); padding:40px 10px;}
+  footer{
+    text-align:center; font-size:.75em; color:var(--muted); margin-top:30px; padding:0 20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🦴🦋🐟🦀 ACNL Museum-Checkliste</h1>
+  <p>Animal Crossing: New Leaf – hak ab, was du Eugen schon gespendet hast</p>
+</header>
+
+<div class="controls">
+  <div class="search-row">
+    <input type="text" id="search" placeholder="🔍 Tier/Fossil suchen (z. B. Aal, Skorpion, Hummer)...">
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="filters" id="filters"></div>
+</div>
+
+<div class="stats" id="stats"></div>
+<div class="grid" id="grid"></div>
+<div class="empty" id="empty" style="display:none;">Keine Treffer 🤔</div>
+
+<footer>
+  Daten von <a href="https://animalcrossingwiki.de/acnl/start" target="_blank">animalcrossingwiki.de</a> (ACNL).
+  Dein Fortschritt wird automatisch in deinem Browser gespeichert (localStorage).
+</footer>
+
+<script>
+/* ======================= DATEN ======================= */
+// time: Uhrzeit-String, month: Array 1-12 oder "ganz" für ganzjährig
+const FISCHE = [
+["Aal","Juni–Mitte Sept",[6,7,8,9],"16–9 Uhr","2.000"],
+["Anemonenfisch","ganzjährig (Insel) / Apr–Sep (Meer)","ganz","ganztägig","650"],
+["Anglerfisch","Nov–März",[11,12,1,2,3],"16–9 Uhr","2.500"],
+["Arapaima","Juli–Mitte Sept",[7,8,9],"16–9 Uhr","10.000"],
+["Arowana","Juni–September",[6,7,8,9],"16–9 Uhr","10.000"],
+["Ayu-Fisch","Juli–Mitte Sept",[7,8,9],"ganztägig","900"],
+["Bachschmerle","März–Mai",[3,4,5],"ganztägig","300"],
+["Barbe","ganzjährig","ganz","ganztägig","200"],
+["Barsch","ganzjährig","ganz","ganztägig","300"],
+["Bitterling","Nov–Februar",[11,12,1,2],"ganztägig","900"],
+["Döbel","ganzjährig","ganz","9–16 Uhr","200"],
+["Doktorfisch","Mai–September",[5,6,7,8,9],"9–16 Uhr","1.500"],
+["Falterfisch","ganzjährig (Insel) / Apr–Sep (Meer)","ganz","ganztägig","1.000"],
+["Flösselhecht","Juni–September",[6,7,8,9],"21–4 Uhr","4.000"],
+["Flunder","ganzjährig","ganz","ganztägig","800"],
+["Flussbarsch","Okt–März",[10,11,12,1,2,3],"ganztägig","240"],
+["Flussgrundel","ganzjährig","ganz","16–9 Uhr","300"],
+["Flusskrebs","April–Mitte Sept",[4,5,6,7,8,9],"ganztägig","200"],
+["Frosch","Mai–August",[5,6,7,8],"ganztägig","120"],
+["Goldfisch","ganzjährig","ganz","ganztägig","1.300"],
+["Goldmakrele","Juni–September",[6,7,8,9],"4–21 Uhr","15.000"],
+["Guppy","April–November",[4,5,6,7,8,9,10,11],"9–16 Uhr","1.300"],
+["Hai","ganzjährig (Insel) / Jun–Sep (Meer)","ganz","16–9 Uhr","15.000"],
+["Hammerhai","ganzjährig (Insel) / Jun–Sep (Meer)","ganz","16–9 Uhr","8.000"],
+["Hasel","ganzjährig","ganz","16–9 Uhr","200"],
+["Hecht","Sept–Dezember",[9,10,11,12],"4–21 Uhr","1.800"],
+["Huchen","Dez–Februar",[12,1,2],"16–9 Uhr","15.000"],
+["Igelfisch","ganzjährig (Insel) / Jul–Sep (Meer)","ganz","ganztägig","240"],
+["Kaiserschnapper","ganzjährig","ganz","ganztägig","3.000"],
+["Kalmar","ganzjährig (Insel) / Dez–Mitte Aug (Meer)","ganz","ganztägig","400"],
+["Karausche","ganzjährig","ganz","ganztägig","120"],
+["Karpfen","ganzjährig","ganz","ganztägig","300"],
+["Katzenwels","Mai–Oktober",[5,6,7,8,9,10],"16–9 Uhr","800"],
+["Kaulquappe","März–Juli",[3,4,5,6,7],"ganztägig","100"],
+["Killifisch","April–August",[4,5,6,7,8],"ganztägig","300"],
+["Kliesche","Okt–April",[10,11,12,1,2,3,4],"ganztägig","300"],
+["Knochenhecht","Juni–September",[6,7,8,9],"16–9 Uhr","6.000"],
+["Koi-Karpfen","ganzjährig","ganz","16–9 Uhr","4.000"],
+["Königslachs","September",[9],"ganztägig","1.800"],
+["Kugelfisch","Nov–Februar",[11,12,1,2],"21–4 Uhr","5.000"],
+["Lachs","September","[9]","ganztägig","700"],
+["Makrele","ganzjährig","ganz","ganztägig","150"],
+["Marlin","ganzjährig (Insel) / Jun–Sep (Meer)","ganz","ganztägig","10.000"],
+["Masulachs","März–Juni, Sept–Nov",[3,4,5,6,9,10,11],"4–9 / 16–21 Uhr (Frühl.), 4–21 Uhr (Herbst)","1.000"],
+["Mondfisch","ganzjährig (Insel) / Jun–Sep (Meer)","ganz","4–21 Uhr","4.000"],
+["Muräne","ganzjährig (Insel) / Jun–Okt (Meer)","ganz","ganztägig","2.000"],
+["Napoleonfisch","ganzjährig (Insel) / Jul–Aug (Meer)","ganz","4–21 Uhr","10.000"],
+["Nasenmuräne","ganzjährig","ganz","ganztägig","600"],
+["Neonsalmler","April–November",[4,5,6,7,8,9,10,11],"9–16 Uhr","500"],
+["Paletten-Doktorfisch","ganzjährig (Insel) / Apr–Sep, Dez (Meer)",[1,2,3,4,5,6,7,8,9,10,11,12],"ganztägig","1.000"],
+["Pferdemakrele","ganzjährig","ganz","ganztägig","4.500"],
+["Piranha","Juni–Mitte Sept",[6,7,8,9],"9–16 / 21–4 Uhr","2.500"],
+["Quastenflosser","ganzjährig (nur bei Regen/Schnee)","ganz","16–9 Uhr","15.000"],
+["Regenbogenforelle","März–Juni, Sept–Nov",[3,4,5,6,9,10,11],"4–9 / 16–21 Uhr (Frühl.), 4–21 Uhr (Herbst)","800"],
+["Riemenfisch","Dezember–Mai",[12,1,2,3,4,5],"ganztägig","9.000"],
+["Rochen","ganzjährig (Insel) / Aug–Nov (Meer)","ganz","4–21 Uhr","3.000"],
+["Rotfeuerfisch","ganzjährig (Insel) / Apr–Nov (Meer)","ganz","ganztägig","400"],
+["Sägehai","ganzjährig (Insel) / Jun–Sep (Meer)","ganz","16–9 Uhr","12.000"],
+["Saibling","März–Juni, Sept–Nov",[3,4,5,6,9,10,11],"4–9 / 16–21 Uhr (Frühl.), 4–21 Uhr (Herbst)","3.800"],
+["Schlangenkopf","Juni–August",[6,7,8],"9–16 Uhr","5.500"],
+["Seebarsch","ganzjährig","ganz","ganztägig","200"],
+["See-Engel","Dez–Februar",[12,1,2],"ganztägig","1.000"],
+["Seepferdchen","ganzjährig (Insel) / Apr–Nov (Meer)","ganz","ganztägig","1.100"],
+["Skalar","Mai–Oktober",[5,6,7,8,9,10],"16–9 Uhr","3.000"],
+["Stint","Dez–Februar",[12,1,2],"ganztägig","300"],
+["Sonnenbarsch","ganzjährig","ganz","9–16 Uhr","120"],
+["Teleskopauge","ganzjährig","ganz","9–16 Uhr","1.300"],
+["Thunfisch","Nov–März",[11,12,1,2,3],"ganztägig","7.000"],
+["Walhai","ganzjährig","ganz","ganztägig","13.000"],
+["Weichschildkröte","August–September",[8,9],"16–9 Uhr","3.750"],
+["Wollhandkrabbe","Mitte Sept–Nov",[9,10,11],"16–9 Uhr","2.000"],
+];
+
+const KAEFER = [
+["Abendzikade","Juli–August",[7,8],"4–8 / 16–19 Uhr","550"],
+["Agrias-Falter","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","8–17 Uhr","3.000"],
+["Ameise","ganzjährig","ganz","ganztägig","80"],
+["Atlaskäfer","ganzjährig (Insel) / Jun–Aug (Stadt)","ganz","17–8 Uhr","8.000"],
+["Bergzikade","Juli–September",[7,8,9],"8–17 Uhr","400"],
+["Biene","ganzjährig","ganz","ganztägig","2.500"],
+["Blattschrecke","Juli–September",[7,8,9],"8–17 Uhr","600"],
+["Cyclommatus","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","17–8 Uhr","8.000"],
+["Einsiedlerkrebs","ganzjährig","ganz","19–8 Uhr","1.000"],
+["Elefantenkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","17–8 Uhr","8.000"],
+["Erdzikade","Juli–August",[7,8],"8–17 Uhr","200"],
+["Feuerlibelle","September–Oktober",[9,10],"8–19 Uhr","80"],
+["Fichtenbock","ganzjährig (Insel) / Jun–Aug (Stadt)","ganz","23–18 Uhr","260"],
+["Fliege","ganzjährig","ganz","ganztägig","60"],
+["Floh","März–November",[3,4,5,6,7,8,9,10,11],"ganztägig","70"],
+["Goliathkäfer","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","17–8 Uhr","6.000"],
+["Gottesanbeterin","ganzjährig (Insel) / Apr–Nov (Stadt)","ganz","8–17 Uhr","430"],
+["Grashüpfer","ganzjährig (Insel) / Jul–Sep (Stadt)","ganz","8–17 Uhr","160"],
+["Grille","September–November",[9,10,11],"17–8 Uhr","130"],
+["Herkuleskäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","17–8 Uhr","12.000"],
+["Heuschrecke","August–September",[8,9],"8–17 Uhr","400"],
+["Himmelsfalter","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","17–8 Uhr","2.500"],
+["Hirschkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","ganztägig","1.000"],
+["Honigbiene","März–Juli",[3,4,5,6,7],"8–17 Uhr","100"],
+["Hundertfüßer","Juni–Februar",[6,7,8,9,10,11,12,1,2],"16–23 Uhr","300"],
+["Kohlweißling","März–Juni, September",[3,4,5,6,9],"4–19 Uhr (Frühl.), 8–16 Uhr (Sep)","90"],
+["Königslibelle","Juni–August",[6,7,8],"8–17 Uhr","200"],
+["Kugelassel","ganzjährig","ganz","ganztägig","250"],
+["Lamprima aurata","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","17–4 Uhr","12.000"],
+["Laternenträger","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","Juni 16–19, Jul/Aug 16–8, Sep 23–8 Uhr","1.800"],
+["Laufkäfer","Juni, Sept–Nov",[6,9,10,11],"4–19 (Jun), 4–17 (Sep/Okt), 8–17 (Nov)","260"],
+["Leuchtkäfer","Juni",[6],"19–4 Uhr","300"],
+["Mannazikade","Juli–August",[7,8],"8–17 Uhr","300"],
+["Marienkäfer","März–Juni, Oktober",[3,4,5,6,10],"8–17 Uhr","200"],
+["Maulwurfsgrille","November–Mai",[11,12,1,2,3,4,5],"ganztägig","280"],
+["Mistkäfer","Dezember–Februar",[12,1,2],"17–8 Uhr","800"],
+["Monarchfalter","ganzjährig (Insel) / Sep–Nov (Stadt)","ganz","4–17 (Sep/Okt), 8–17 (Nov)","90"],
+["Motte","Mai–September",[5,6,7,8,9],"19–4 Uhr","60"],
+["Mücke","Juni–September",[6,7,8,9],"17–4 Uhr","130"],
+["Nasenschrecke","ganzjährig (Insel) / Mai–Nov (Stadt)","ganz","8–19 Uhr","200"],
+["Nashornkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","17–8 Uhr","1.350"],
+["Orchideenmantis","ganzjährig (Insel) / Apr–Nov (Stadt)","ganz","8–17 Uhr","2.400"],
+["Pfaufalter","ganzjährig (Insel) / Mär–Sep (Stadt)","ganz","4–19 (Mär–Jun), 8–17 (Jul–Sep)","220"],
+["Pracht-Hirschkäfer","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","17–8 Uhr","10.000"],
+["Prachtkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","8–17 Uhr","2.400"],
+["Quelljungfer","Juli–August",[7,8],"8–17 Uhr","4.500"],
+["Rajah Brooke","Mai–September",[5,6,7,8,9],"8–17 Uhr","2.500"],
+["Riesen-Hirschkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","23–8 Uhr","10.000"],
+["Riesenlibelle","August–Oktober",[8,9,10],"17–19 Uhr","8.000"],
+["Riesenzikade","Juli–August",[7,8],"8–17 Uhr","500"],
+["Sackträger","Oktober–Februar",[10,11,12,1,2],"ganztägig","300"],
+["Sägezahn-Hirschkäfer","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","ganztägig","2.000"],
+["Sandlaufkäfer","ganzjährig (Insel) / Mär–Okt (Stadt)","ganz","8–19 (Mär–Sep), 4–17 (Okt)","1.500"],
+["Schnecke","April–September",[4,5,6,7,8,9],"ganztägig (bei Regen)","250"],
+["Schwalbenschwanz","März–September",[3,4,5,6,7,8,9],"4–19 (Mär–Jun), 8–17 (Jul–Sep)","160"],
+["Schwimmkäfer","Mai–September",[5,6,7,8,9],"8–17 Uhr","800"],
+["Seidenspinner","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","19–4 Uhr","1.200"],
+["Singgrille","September–Oktober",[9,10],"17–8 Uhr","430"],
+["Skarabäus","ganzjährig (Insel) / Jul–Aug (Stadt)","ganz","23–8 Uhr","6.000"],
+["Skorpion","Juli–September",[7,8,9],"19–4 Uhr","8.000"],
+["Smaragdkäfer","ganzjährig (Insel) / Jul–Sep (Stadt)","ganz","ganztägig (Jul/Aug), 19–8 (Sep)","100"],
+["Spinne","März–Oktober",[3,4,5,6,7,8,9,10],"ganztägig","300"],
+["Spinnenläufer","August–Oktober",[8,9,10],"19–8 Uhr","250"],
+["Stabschrecke","ganzjährig (Insel) / Jul–Nov (Stadt)","ganz","4–19 Uhr","600"],
+["Stinkwanze","April–Oktober",[4,5,6,7,8,9,10],"ganztägig","120"],
+["Strandassel","ganzjährig","ganz","ganztägig","200"],
+["Tarantel","Juni–August",[6,7,8],"19–4 Uhr","8.000"],
+["Vogelflügler","ganzjährig (Insel) / Jun–Sep (Stadt)","ganz","8–16 Uhr","4.000"],
+["Wanderschrecke","ganzjährig (Insel) / Aug–Nov (Stadt)","ganz","8–17 Uhr","600"],
+["Wasserläufer","Mai–September",[5,6,7,8,9],"8–17 Uhr","130"],
+["Zikadenlarvenhaut","Juli–August",[7,8],"ganztägig","100"],
+["Zitronenfalter","März–Juni, September",[3,4,5,6,9],"4–19 (Frühl.), 8–16 (Sep)","90"],
+];
+
+const MEERESTIERE = [
+["Auster","Sept–Februar (Ozean)",[9,10,11,12,1,2],"ganztägig","400"],
+["Eismeergarnele","Mitte Sept–Februar (Ozean)",[9,10,11,12,1,2],"16–9 Uhr","650"],
+["Fangschreckenkrebs","ganzjährig","ganz","16–9 Uhr","1.250"],
+["Hummer","ganzjährig","ganz","ganztägig","2.500"],
+["Kammmuschel","ganzjährig","ganz","ganztägig","1.000"],
+["Kegani-Krabbe","Nov–April (Ozean)",[11,12,1,2,3,4],"ganztägig","4.000"],
+["Königskrabbe","Nov–März (Ozean)",[11,12,1,2,3],"ganztägig","6.000"],
+["Kriechspross-Alge","ganzjährig (Insel) / Jun–Mitte Sep (Ozean)","ganz","ganztägig","600"],
+["Kuruma-Garnele","ganzjährig (Insel) / Jun–Sep (Ozean)","ganz","16–9 Uhr","1.600"],
+["Languste","Mitte Sept–Dezember (Ozean)",[9,10,11,12],"21–4 Uhr","3.000"],
+["Meerstrudelwurm","ganzjährig (Insel) / Jun–Mitte Sep (Ozean)","ganz","16–9 Uhr","200"],
+["Nacktkiemer","ganzjährig","ganz","ganztägig","200"],
+["Ohrschnecke","ganzjährig","ganz","16–9 Uhr","300"],
+["Oktopus","ganzjährig (Insel) / Mär–Jul & Mitte Sep–Jan (Ozean)","ganz","ganztägig","1.200"],
+["Perlboot","ganzjährig (Insel) / Jun–Aug (Ozean)","ganz","ganztägig","900"],
+["Perlmuschel","ganzjährig","ganz","ganztägig","1.600"],
+["Pfeilschwanzkrebs","Juli–September (Ozean)",[7,8,9],"21–4 Uhr","1.500"],
+["Riesenassel","ganzjährig (Insel)","ganz","ganztägig","9.000"],
+["Riesenkrabbe","März–April (Ozean)",[3,4],"ganztägig","10.000"],
+["Röhrenaal","ganzjährig (Insel)","ganz","ganztägig","600"],
+["Schneekrabbe","Nov–April (Ozean)",[11,12,1,2,3,4],"ganztägig","4.000"],
+["Seeanemone","ganzjährig","ganz","ganztägig","100"],
+["Seegurke","Nov–April (Ozean)",[11,12,1,2,3,4],"ganztägig","150"],
+["Seeigel","ganzjährig (Insel) / Mai–Mitte Sep (Ozean)","ganz","ganztägig","800"],
+["Seeohr","ganzjährig","ganz","16–9 Uhr","400"],
+["Seepocke","ganzjährig","ganz","ganztägig","200"],
+["Seestern","ganzjährig","ganz","ganztägig","100"],
+["Turbanschnecke","August–Mai (Ozean)",[8,9,10,11,12,1,2,3,4,5],"16–9 Uhr","300"],
+["Venusmuschel","Sept–April (Ozean)",[9,10,11,12,1,2,3,4],"ganztägig","300"],
+["Wakame-Alge","ganzjährig (Insel) / Nov–Juli (Ozean)","ganz","ganztägig","200"],
+];
+
+const FOSSILIEN = [
+"Ammonit","Ankylosaurus-Schädel","Ankylosaurus-Torso","Ankylosaurus-Schwanz",
+"Apatosaurus-Schädel","Apatosaurus-Torso","Apatosaurus-Schwanz","Archaeopteryx",
+"Archelon-Schädel","Archelon-Torso","Bernstein","Dimetrodon-Schädel",
+"Dimetrodon-Torso","Dimetrodon-Schwanz","Dino-Ei","Dino-Fußabdruck",
+"Farnfossil","Haizahn","Ichthyo-Schädel","Ichthyo-Torso",
+"Iguanodon-Schädel","Iguanodon-Torso","Iguanodon-Schwanz","Koprolith",
+"Mammut-Schädel","Mammut-Torso","Megacerops-Schädel","Megacerops-Torso",
+"Megacerops-Schwanz","Pachysaurus-Schädel","Pachysaurus-Torso","Pachysaurus-Schwanz",
+"Parasaurus-Schädel","Parasaurus-Torso","Parasaurus-Schwanz","Pekingmensch",
+"Plesiosaurus-Schädel","Plesiosaurus-Hals","Plesiosaurus-Torso","Ptera-Schädel",
+"Ptera-Flügel (L)","Ptera-Flügel (R)","Säbelzahn-Schädel","Säbelzahn-Torso",
+"Seismosaurus-Schädel","Seismosaurus-Hals","Seismosaurus-Thorax","Seismosaurus-Hüfte",
+"Seismosaurus-Schwanz","Spinosaurus-Schädel","Spinosaurus-Torso","Spinosaurus-Schwanz",
+"Stegosaurus-Schädel","Stegosaurus-Torso","Stegosaurus-Schwanz","Styraco-Schädel",
+"Styraco-Torso","Styraco-Schwanz","T-Rex-Schädel","T-Rex-Torso","T-Rex-Schwanz",
+"Triceratops-Schädel","Triceratops-Torso","Triceratops-Schwanz","Trilobit",
+"Velociraptor-Schädel","Velociraptor-Torso"
+];
+
+/* ======================= AUFBAU ======================= */
+const CATS = [
+  {key:"fisch", label:"🐟 Fische", data:FISCHE.map(f=>({name:f[0],month:f[1],time:f[3],price:f[4],cat:"fisch"}))},
+  {key:"kaefer", label:"🦋 Käfer", data:KAEFER.map(f=>({name:f[0],month:f[1],time:f[3],price:f[4],cat:"kaefer"}))},
+  {key:"meer", label:"🦀 Meerestiere", data:MEERESTIERE.map(f=>({name:f[0],month:f[1],time:f[3],price:f[4],cat:"meer"}))},
+  {key:"fossil", label:"🦴 Fossilien", data:FOSSILIEN.map(n=>({name:n,month:"ganz",time:"jederzeit (Boden ausgraben)",price:"-",cat:"fossil"}))},
+];
+
+const ALL_ITEMS = CATS.flatMap(c=>c.data);
+
+const MONTHS = ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+
+let state = {
+  tab: "alle",
+  search: "",
+  month: "",   // "" = alle, sonst 1-12
+  done: JSON.parse(localStorage.getItem("acnlMuseumDone")||"{}")
+};
+
+function saveDone(){
+  localStorage.setItem("acnlMuseumDone", JSON.stringify(state.done));
+}
+
+function itemId(it){ return it.cat+":"+it.name; }
+
+function matchesMonth(it, month){
+  if(!month) return true;
+  if(it.month === "ganz") return true;
+  if(Array.isArray(it.month)) return it.month.includes(Number(month));
+  return true;
+}
+
+function buildTabs(){
+  const tabsEl = document.getElementById("tabs");
+  const all = [{key:"alle", label:"Alle"}].concat(CATS.map(c=>({key:c.key,label:c.label})));
+  tabsEl.innerHTML = all.map(t=>`<div class="tab ${state.tab===t.key?'active':''}" data-tab="${t.key}">${t.label}</div>`).join("");
+  tabsEl.querySelectorAll(".tab").forEach(el=>{
+    el.addEventListener("click", ()=>{ state.tab = el.dataset.tab; render(); });
+  });
+}
+
+function buildFilters(){
+  const f = document.getElementById("filters");
+  let monthOpts = `<option value="">Alle Monate</option>` + MONTHS.map((m,i)=>`<option value="${i+1}" ${state.month==i+1?'selected':''}>${m}</option>`).join("");
+  f.innerHTML = `
+    <select id="monthFilter">${monthOpts}</select>
+    <button id="hideDone">${state.hideDone? '✅ Erledigte ausblenden (an)':'Erledigte ausblenden'}</button>
+    <button id="resetBtn" title="Gesamten Fortschritt zurücksetzen">🗑️ Reset</button>
+  `;
+  document.getElementById("monthFilter").addEventListener("change", e=>{ state.month = e.target.value; render(); });
+  const hideBtn = document.getElementById("hideDone");
+  hideBtn.classList.toggle("active", !!state.hideDone);
+  hideBtn.addEventListener("click", ()=>{ state.hideDone = !state.hideDone; render(); });
+  document.getElementById("resetBtn").addEventListener("click", ()=>{
+    if(confirm("Wirklich den GESAMTEN Fortschritt löschen?")){
+      state.done = {}; saveDone(); render();
+    }
+  });
+}
+
+function getVisibleItems(){
+  let items = state.tab === "alle" ? ALL_ITEMS : CATS.find(c=>c.key===state.tab).data;
+  if(state.search.trim()){
+    const q = state.search.trim().toLowerCase();
+    items = items.filter(it=>it.name.toLowerCase().includes(q));
+  }
+  if(state.month){
+    items = items.filter(it=>matchesMonth(it, state.month));
+  }
+  if(state.hideDone){
+    items = items.filter(it=>!state.done[itemId(it)]);
+  }
+  return items;
+}
+
+function catBadge(cat){
+  const map = {fisch:["Fisch","cat-fisch"], kaefer:["Käfer","cat-kaefer"], meer:["Meerestier","cat-meer"], fossil:["Fossil","cat-fossil"]};
+  const [label, cls] = map[cat];
+  return `<span class="cat-badge ${cls}">${label}</span>`;
+}
+
+function render(){
+  buildTabs();
+  buildFilters();
+  const items = getVisibleItems();
+  const grid = document.getElementById("grid");
+  const empty = document.getElementById("empty");
+
+  if(items.length===0){
+    grid.innerHTML = "";
+    empty.style.display = "block";
+  } else {
+    empty.style.display = "none";
+    grid.innerHTML = items.map(it=>{
+      const id = itemId(it);
+      const checked = !!state.done[id];
+      const monthText = it.month === "ganz" ? "ganzjährig" : (Array.isArray(it.month) ? it.month.map(m=>MONTHS[m-1]).join(", ") : "");
+      const priceText = it.price && it.price !== "-" ? `${it.price} ★` : "";
+      return `
+        <label class="item ${checked?'done':''}" data-id="${id}">
+          <input type="checkbox" ${checked?'checked':''} data-id="${id}">
+          <div class="info">
+            ${catBadge(it.cat)}
+            <div class="name ${checked?'done-text':''}">${it.name}</div>
+            <div class="meta">📅 ${monthText || it.month}${it.time ? " · 🕒 " + it.time : ""}</div>
+            ${priceText ? `<div class="price">${priceText}</div>` : ""}
+          </div>
+        </label>
+      `;
+    }).join("");
+
+    grid.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+      cb.addEventListener("change", e=>{
+        const id = e.target.dataset.id;
+        state.done[id] = e.target.checked;
+        saveDone();
+        render();
+      });
+    });
+  }
+
+  // Stats
+  const total = ALL_ITEMS.length;
+  const doneCount = Object.values(state.done).filter(Boolean).length;
+  const visibleDone = items.filter(it=>state.done[itemId(it)]).length;
+  document.getElementById("stats").innerHTML =
+    `Gesamt: <b>${doneCount} / ${total}</b> gespendet &nbsp;|&nbsp; Aktuelle Ansicht: <b>${items.length}</b> Einträge (${visibleDone} davon erledigt)`;
+}
+
+document.getElementById("search").addEventListener("input", e=>{
+  state.search = e.target.value;
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
